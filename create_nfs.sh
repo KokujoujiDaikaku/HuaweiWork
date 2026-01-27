@@ -171,7 +171,7 @@ request_post() {
     local post_url=$1
     local post_data=$2
     local response_key=$3
-    local get_response=$(curl -ksi ${get_url} -X POST \
+    local get_response=$(curl -ksi ${post_url} -X POST \
         -H "iBaseToken: ${i_base_token}" \
         -H "Cookie: ${session_str}" \
         --data ${post_data})
@@ -191,10 +191,10 @@ request_post() {
 # 增加nfs客户端
 create_nfs() {
     for pv_name in "${pv_array[@]}"; do
-        nfs_id=$(request_get "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/SHAREPATH?filter=NAME:${pv_name##*-}" "ID")
+        nfs_id=$(request_get "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/NFSSHARE?filter=NAME:${pv_name##*-}" "ID")
         echo "[create-nfs][INFO]pv name: ${pv_name},id: ${nfs_id}"
         for nfs_ip in "${nfs_ips[@]}"; do
-            nfs_client_id=$(request_post "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/NFS_SHARE_AUTH_CLIENT" "{\"NAME\":\"${nfs_ip}\",\"PARENTID\":\"${nfs_id}\", \"ALLSQUASH\":1,\"ROOTSQUASH\":1,\"ACCESSVAL\":1}" "ID")
+            nfs_client_id=$(request_post "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/NFS_SHARE_AUTH_CLIENT" "{\"NAME\":\"${nfs_ip}\",\"PARENTID\":\"${nfs_id}\",\"ALLSQUASH\":1,\"ROOTSQUASH\":1,\"ACCESSVAL\":1}" "ID")
             echo "[create-nfs][INFO] NFS client id: ${nfs_client_id}"
         done
     done
