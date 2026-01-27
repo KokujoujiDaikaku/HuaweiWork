@@ -5,6 +5,7 @@
 参数规范：
 -ns：必选，指定需要更改的pvc的命名空间，程序会对该命名空间下的所有pvc进行操作
 -sip：必选，指定存储的管理IP
+-port：非必选，指定存储的端口号，默认为8088
 需交互式输入信息：
 存储用户名、存储密码、增加的客户端IPs
 错误码规范：
@@ -14,6 +15,8 @@
 3：POST返回参数解析失败
 127：脚本不存在
 COMMENT
+
+storage_port="8088"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -70,6 +73,7 @@ if [[ -z "$storage_user" ]]; then
 fi
 # 输入存储账户密码
 read -s -p "Please input the storage password of ${storage_user}: " storage_pwd
+echo
 if [[ -z "$storage_pwd" ]]; then
     echo "[create-client][ERROR] storage password can't be empty, please input again."
     exit 1
@@ -97,7 +101,7 @@ get_storage_ca() {
     # 执行curl POST请求，捕获所有响应
     post_url="https://${storage_ip}:${storage_port}/deviceManager/rest/xxx/sessions"
     echo "[post-token][INFO] start get storage token. URL: ${post_url}"
-    full_response=$(curl -k ${post_url} -X POST \
+    full_response=$(curl -k -D - ${post_url} -X POST \
         -H "content-Type:application/json" \
         -d "{\"username\":\"${storage_user}\",\"password\":\"${storage_pwd}\",\"scope\":\"0\"}" -v)
     echo "[post-token][INFO]POST response: ${full_response}"
@@ -142,10 +146,13 @@ get_storage_ca() {
         echo "[post-token][ERROR] get deviceid failed, please check storage response."
         exit 3
     fi
+}
 
-    echo "${session_str}"
-    echo "${device_id}"
-    echo "${i_base_token}"
+# 获取k8s集群的pvc信息
+get_pv() {
+    pv_array=($(kubectl get pvc -n "${name_space}" -o jsonpath='{range .items[*]}{.spec.volumeName}{"\n"}{end}' | grep -v "^$"))
+    echo ${pv_array}
 }
 
 get_storage_ca
+get_pv
