@@ -151,7 +151,68 @@ get_storage_ca() {
 # 获取k8s集群的pvc信息
 get_pv() {
     pv_array=($(kubectl get pvc -n "${name_space}" -o jsonpath='{range .items[*]}{.spec.volumeName}{"\n"}{end}' | grep -v "^$"))
-    echo ${pv_array}
+}
+
+# 发送get请求
+request_get() {
+    local get_url=$1
+    local response_key=$2
+    local get_response=$(curl -ksi ${get_url} -X GET \
+        -H "iBaseToken: ${i_base_token}" \
+        -H "Cookie: ${session_str}")
+    
+    # 提取body部分
+    local get_json_body=$(echo "${get_response} | sed -n '/^\{/,$p'")
+    if [ -z "${get_json_body}" ]; then
+        echo "[post-token][ERROR] get POST data failed, please check storage response."
+        exit 3
+    fi
+
+    # 提取所需的值
+    local res_value=$(echo "${get_json_body}" | \
+        sed -e 's/[[:space:]]//g' | \
+        sed -n "s/.*\"${response_key}\":\"*\([^,\}\"]*\)\"*.*/\1/p")
+    if [ -z "${res_value}" ]; then
+        echo "[post-token][ERROR] get deviceid failed, please check storage response."
+        exit 3
+    fi
+
+    return ${res_value}
+}
+
+# 发送post请求
+request_post() {
+    local post_url=$1
+    local response_key=$2
+    local get_response=$(curl -ksi ${get_url} -X POST \
+        -H "iBaseToken: ${i_base_token}" \
+        -H "Cookie: ${session_str}")
+    
+    # 提取body部分
+    local get_json_body=$(echo "${get_response} | sed -n '/^\{/,$p'")
+    if [ -z "${get_json_body}" ]; then
+        echo "[post-token][ERROR] get POST data failed, please check storage response."
+        exit 3
+    fi
+
+    # 提取所需的值
+    local res_value=$(echo "${get_json_body}" | \
+        sed -e 's/[[:space:]]//g' | \
+        sed -n "s/.*\"${response_key}\":\"*\([^,\}\"]*\)\"*.*/\1/p")
+    if [ -z "${res_value}" ]; then
+        echo "[post-token][ERROR] get deviceid failed, please check storage response."
+        exit 3
+    fi
+
+    return ${res_value}
+}
+
+# 增加nfs客户端
+create_nfs() {
+    for pv_name in "${pv_array[@]}"; do
+        pv_id=$(request_get "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/filesystem?filter=NAME:${pv_name##*-}\&selectFields=ID" "ID")
+        echo pv name: ${pv_name},id: ${pv_id}
+    done
 }
 
 get_storage_ca
