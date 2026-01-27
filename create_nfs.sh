@@ -122,15 +122,8 @@ get_storage_ca() {
         exit 3
     fi
 
-    # 提取body中的JSON部分
-    json_body=$(echo "${full_response} | sed -n '/^\{/,$p'")
-    if [ -z "${json_body}" ]; then
-        echo "[post-token][ERROR] get POST data failed, please check storage response."
-        exit 3
-    fi
-
     # 提取deviceid
-    device_id=$(echo "${json_body}" | \
+    device_id=$(echo "${full_response}" | \
         sed -e 's/[[:space:]]//g' | \
         sed -n 's/.*"deviceid":"\([^"]*\)".*/\1/p')
     if [ -z "${device_id}" ]; then
@@ -139,7 +132,7 @@ get_storage_ca() {
     fi
 
     # 提取iBaseToken
-    i_base_token=$(echo "${json_body}" | \
+    i_base_token=$(echo "${full_response}" | \
         sed -e 's/[[:space:]]//g' | \
         sed -n 's/.*"iBaseToken":"\([^"]*\)".*/\1/p')
     if [ -z "${device_id}" ]; then
@@ -160,60 +153,53 @@ request_get() {
     local get_response=$(curl -ksi ${get_url} -X GET \
         -H "iBaseToken: ${i_base_token}" \
         -H "Cookie: ${session_str}")
-    
-    # 提取body部分
-    local get_json_body=$(echo "${get_response} | sed -n '/^\{/,$p'")
-    if [ -z "${get_json_body}" ]; then
-        echo "[post-token][ERROR] get POST data failed, please check storage response."
-        exit 3
-    fi
 
     # 提取所需的值
-    local res_value=$(echo "${get_json_body}" | \
+    local res_value=$(echo "${get_response}" | \
         sed -e 's/[[:space:]]//g' | \
         sed -n "s/.*\"${response_key}\":\"*\([^,\}\"]*\)\"*.*/\1/p")
     if [ -z "${res_value}" ]; then
-        echo "[post-token][ERROR] get deviceid failed, please check storage response."
+        echo "[post-token][ERROR] get ${response_key} failed, please check storage response."
         exit 3
     fi
 
-    return ${res_value}
+    echo ${res_value}
 }
 
 # 发送post请求
 request_post() {
     local post_url=$1
-    local response_key=$2
+    local post_data=$2
+    local response_key=$3
     local get_response=$(curl -ksi ${get_url} -X POST \
         -H "iBaseToken: ${i_base_token}" \
-        -H "Cookie: ${session_str}")
-    
-    # 提取body部分
-    local get_json_body=$(echo "${get_response} | sed -n '/^\{/,$p'")
-    if [ -z "${get_json_body}" ]; then
-        echo "[post-token][ERROR] get POST data failed, please check storage response."
-        exit 3
-    fi
+        -H "Cookie: ${session_str}" \
+        --data ${post_data})
 
     # 提取所需的值
-    local res_value=$(echo "${get_json_body}" | \
+    local res_value=$(echo "${get_response}" | \
         sed -e 's/[[:space:]]//g' | \
         sed -n "s/.*\"${response_key}\":\"*\([^,\}\"]*\)\"*.*/\1/p")
     if [ -z "${res_value}" ]; then
-        echo "[post-token][ERROR] get deviceid failed, please check storage response."
+        echo "[post-token][ERROR] get ${response_key} failed, please check storage response."
         exit 3
     fi
 
-    return ${res_value}
+    echo ${res_value}
 }
 
 # 增加nfs客户端
 create_nfs() {
     for pv_name in "${pv_array[@]}"; do
-        pv_id=$(request_get "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/filesystem?filter=NAME:${pv_name##*-}\&selectFields=ID" "ID")
-        echo pv name: ${pv_name},id: ${pv_id}
+        nfs_id=$(request_get "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/SHAREPATH?filter=NAME:${pv_name##*-}" "ID")
+        echo "[create-nfs][INFO]pv name: ${pv_name},id: ${nfs_id}"
+        for nfs_ip in "${nfs_ips[@]}"; do
+            nfs_client_id=$(request_post "https://${storage_ip}:${storage_port}/deviceManager/rest/${device_id}/NFS_SHARE_AUTH_CLIENT" "{\"NAME\":\"${nfs_ip}\",\"PARENTID\":\"${nfs_id}\", \"ALLSQUASH\":1,\"ROOTSQUASH\":1,\"ACCESSVAL\":1}" "ID")
+            echo "[create-nfs][INFO] NFS client id: ${nfs_client_id}"
+        done
     done
 }
 
 get_storage_ca
 get_pv
+create_nfs
